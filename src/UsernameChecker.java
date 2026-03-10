@@ -1,87 +1,74 @@
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
-public class UsernameChecker{
+class FlashSaleInventoryManager {
 
-    // username -> userId
-    private HashMap<String, Integer> users;
+    // productId -> stock count
+    private ConcurrentHashMap<String, AtomicInteger> stockMap;
 
-    // username -> attempt count
-    private HashMap<String, Integer> attempts;
+    // productId -> waiting list
+    private ConcurrentHashMap<String, Queue<Integer>> waitingList;
 
-    public UsernameChecker () {
-        users = new HashMap<>();
-        attempts = new HashMap<>();
+    public FlashSaleInventoryManager() {
+        stockMap = new ConcurrentHashMap<>();
+        waitingList = new ConcurrentHashMap<>();
     }
 
-    // Register a username
-    public void registerUser(String username, int userId) {
-        users.put(username, userId);
+    // Add product with stock
+    public void addProduct(String productId, int stock) {
+        stockMap.put(productId, new AtomicInteger(stock));
+        waitingList.put(productId, new LinkedList<>());
     }
 
-    // Check username availability
-    public boolean checkAvailability(String username) {
-
-        // track attempt frequency
-        attempts.put(username, attempts.getOrDefault(username, 0) + 1);
-
-        return !users.containsKey(username);
+    // Check stock availability
+    public int checkStock(String productId) {
+        AtomicInteger stock = stockMap.get(productId);
+        if (stock == null) return 0;
+        return stock.get();
     }
 
-    // Suggest alternatives if username taken
-    public List<String> suggestAlternatives(String username) {
+    // Purchase item
+    public synchronized String purchaseItem(String productId, int userId) {
 
-        List<String> suggestions = new ArrayList<>();
+        AtomicInteger stock = stockMap.get(productId);
 
-        for (int i = 1; i <= 5; i++) {
-            String suggestion = username + i;
-
-            if (!users.containsKey(suggestion)) {
-                suggestions.add(suggestion);
-            }
+        if (stock == null) {
+            return "Product not found";
         }
 
-        // modify with dot
-        String dotVersion = username.replace("_", ".");
-        if (!users.containsKey(dotVersion)) {
-            suggestions.add(dotVersion);
+        if (stock.get() > 0) {
+            int remaining = stock.decrementAndGet();
+            return "Success! User " + userId + " purchased item. Remaining stock: " + remaining;
+        } else {
+            Queue<Integer> queue = waitingList.get(productId);
+            queue.add(userId);
+            return "Stock sold out. User " + userId +
+                    " added to waiting list. Position: " + queue.size();
         }
-
-        return suggestions;
     }
 
-    // Get most attempted username
-    public String getMostAttempted() {
-
-        String maxUser = "";
-        int maxCount = 0;
-
-        for (String user : attempts.keySet()) {
-
-            if (attempts.get(user) > maxCount) {
-                maxCount = attempts.get(user);
-                maxUser = user;
-            }
-        }
-
-        return maxUser + " (" + maxCount + " attempts)";
+    // Show waiting list
+    public void showWaitingList(String productId) {
+        Queue<Integer> queue = waitingList.get(productId);
+        System.out.println("Waiting list: " + queue);
     }
 
     public static void main(String[] args) {
 
-        UsernameChecker system = new UsernameChecker();
+        FlashSaleInventoryManager manager = new FlashSaleInventoryManager();
 
-        system.registerUser("john_doe", 101);
-        system.registerUser("admin", 102);
+        manager.addProduct("IPHONE15_256GB", 3);
 
-        System.out.println(system.checkAvailability("john_doe"));
-        System.out.println(system.checkAvailability("jane_smith"));
+        System.out.println("Stock: " + manager.checkStock("IPHONE15_256GB"));
 
-        System.out.println(system.suggestAlternatives("john_doe"));
+        System.out.println(manager.purchaseItem("IPHONE15_256GB", 101));
+        System.out.println(manager.purchaseItem("IPHONE15_256GB", 102));
+        System.out.println(manager.purchaseItem("IPHONE15_256GB", 103));
 
-        system.checkAvailability("admin");
-        system.checkAvailability("admin");
-        system.checkAvailability("admin");
+        System.out.println(manager.purchaseItem("IPHONE15_256GB", 104));
+        System.out.println(manager.purchaseItem("IPHONE15_256GB", 105));
 
-        System.out.println(system.getMostAttempted());
+        manager.showWaitingList("IPHONE15_256GB");
     }
 }
